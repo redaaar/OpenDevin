@@ -1,0 +1,106 @@
+name: REVOX AI Engineer - Cloud Run
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_repo:
+        description: "GitHub repository to work on (owner/name)"
+        required: false
+        default: ""
+        type: string
+      target_ref:
+        description: "Target branch or ref"
+        required: true
+        default: "main"
+        type: string
+      task:
+        description: "Engineering task for the Rust agent"
+        required: true
+        type: string
+      max_iterations:
+        description: "Maximum agent actions in this run"
+        required: true
+        default: "30"
+        type: string
+      resume_run_id:
+        description: "Optional previous run ID whose workspace artifact should be resumed"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: revox-engineer-${{ github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  engineer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - name: Checkout REVOX AI Engineer
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+          path: engineer-source
+
+      - name: Checkout target project
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ inputs.target_repo || github.repository }}
+          ref: ${{ inputs.target_ref }}
+          token: ${{ secrets.REVOX_TARGET_REPO_TOKEN || github.token }}
+          path: workspace
+          persist-credentials: false
+
+      - name: Restore previous workspace artifact
+        if: ${{ inputs.resume_run_id != '' }}
+        uses: actions/download-artifact@v4
+        with:
+          name: revox-engineer-workspace
+          run-id: ${{ inputs.resume_run_id }}
+          github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
+          path: workspace
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Cache Cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            engineer-source/revox-engineer -> target
+
+      - name: Run autonomous engineer
+        working-directory: engineer-source
+        env:
+          REVOX_API_KEY: ${{ secrets.REVOX_API_KEY }}
+          REVOX_CODER_API_KEY: ${{ secrets.REVOX_CODER_API_KEY }}
+          REVOX_CODER_BASE_URL: ${{ secrets.REVOX_CODER_BASE_URL }}
+          REVOX_CODER_MODEL: ${{ secrets.REVOX_CODER_MODEL }}
+          REVOX_PLANNER_API_KEY: ${{ secrets.REVOX_PLANNER_API_KEY }}
+          REVOX_PLANNER_BASE_URL: ${{ secrets.REVOX_PLANNER_BASE_URL }}
+          REVOX_PLANNER_MODEL: ${{ secrets.REVOX_PLANNER_MODEL }}
+        run: |
+          cargo run --release --manifest-path revox-engineer/Cargo.toml -- \
+            --workspace ../workspace \
+            --task "${{ inputs.task }}" \
+            --max-iterations "${{ inputs.max_iterations }}"
+
+      - name: Upload workspace and checkpoint
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: revox-engineer-workspace
+          path: |
+            workspace/
+            workspace/.revox/
+          include-hidden-files: true
+          if-no-files-found: warn
+          retention-days: 14
