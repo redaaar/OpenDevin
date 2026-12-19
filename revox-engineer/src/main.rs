@@ -33,14 +33,18 @@ struct ModelConfig {
 impl ModelConfig {
     fn from_env(prefix: &str, fallback_key: &str) -> Result<Self> {
         let key = env::var(format!("REVOX_{prefix}_API_KEY"))
-            .unwrap_or_else(|_| fallback_key.to_owned());
+            .ok()
+            .filter(|value| !value.trim().is_empty())
+            .unwrap_or_else(|| fallback_key.to_owned());
         if key.trim().is_empty() {
             bail!("Set REVOX_API_KEY or REVOX_{prefix}_API_KEY");
         }
         let model = env::var(format!("REVOX_{prefix}_MODEL"))
             .with_context(|| format!("Set REVOX_{prefix}_MODEL"))?;
         let base_url = env::var(format!("REVOX_{prefix}_BASE_URL"))
-            .unwrap_or_else(|_| "https://api.openai.com/v1".to_owned());
+            .ok()
+            .filter(|value| !value.trim().is_empty())
+            .unwrap_or_else(|| "https://api.openai.com/v1".to_owned());
         Ok(Self { base_url: base_url.trim_end_matches('/').to_owned(), model, api_key: key })
     }
 }
