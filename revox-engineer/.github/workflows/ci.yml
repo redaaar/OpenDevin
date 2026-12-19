@@ -1,0 +1,36 @@
+name: REVOX AI Engineer CI
+
+on:
+  push:
+    paths:
+      - "revox-engineer/**"
+      - ".github/workflows/revox-engineer.yml"
+  pull_request:
+    paths:
+      - "revox-engineer/**"
+      - ".github/workflows/revox-engineer.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  rust:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: revox-engineer
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Format
+        run: cargo fmt --all -- --check
+      - name: Check
+        run: cargo check --all-targets
+      - name: Tests
+        run: cargo test
+      - name: Clippy
+        run: cargo clippy --all-targets -- -D warnings
