@@ -56,3 +56,19 @@ cargo run -- --help
 - Run this agent in a disposable cloud workspace/container for untrusted repositories.
 
 This is an engineering MVP, not a guarantee of autonomous completion. Model quality, provider limits, test coverage, and project complexity affect results.
+
+## GitHub-hosted cloud execution
+
+A manual workflow is provided at `.github/workflows/revox-cloud-engineer.yml`. After this branch is merged into the repository's default branch, open **Actions → REVOX AI Engineer - Cloud Run → Run workflow**.
+
+Configure these repository Actions secrets first:
+
+- `REVOX_API_KEY` (or separate coder/planner API keys)
+- `REVOX_CODER_MODEL`
+- `REVOX_PLANNER_MODEL` (optional; defaults to the coder model)
+- `REVOX_CODER_BASE_URL` and `REVOX_PLANNER_BASE_URL` (optional; defaults to OpenAI-compatible `/v1`)
+- `REVOX_TARGET_REPO_TOKEN` only when the target repository is private or requires a separate read token.
+
+The workflow checks out the selected target repository into an ephemeral GitHub-hosted runner, runs the agent, then uploads the workspace and checkpoint as a 14-day artifact. Supply a previous run ID in `resume_run_id` to restore that workspace and continue. The workflow does not push or merge changes automatically; inspect the artifact and create a reviewed commit/PR yourself.
+
+Cloud compute is provided by GitHub Actions and is subject to GitHub's current usage limits. Model API usage may incur provider charges. Never use this workflow on untrusted repositories: Cargo build scripts are executable code. Model API credentials are removed from the environment before Cargo checks, but the runner is not a hardened multi-tenant sandbox.
