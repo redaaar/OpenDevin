@@ -155,13 +155,24 @@ fn safe_workspace_path(root: &Path, relative: &str) -> Result<PathBuf> {
     if rel.as_os_str().is_empty() || rel.is_absolute() {
         bail!("file path must be non-empty and relative");
     }
+    let mut candidate = root.to_path_buf();
     for component in rel.components() {
         match component {
-            Component::Normal(part) if part != ".git" && part != ".revox" => {}
+            Component::Normal(part) if part != ".git" && part != ".revox" => {
+                candidate.push(part);
+                match fs::symlink_metadata(&candidate) {
+                    Ok(metadata) if metadata.file_type().is_symlink() => {
+                        bail!("symlink paths are not writable: {relative}");
+                    }
+                    Ok(_) => {}
+                    Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                    Err(error) => return Err(error.into()),
+                }
+            }
             _ => bail!("unsafe path rejected: {relative}"),
         }
     }
-    Ok(root.join(rel))
+    Ok(candidate)
 }
 
 fn project_snapshot(root: &Path) -> Result<String> {
@@ -331,5 +342,21 @@ mod tests {
     fn parses_write_action() {
         let action = parse_action(r#"{"action":"write_file","path":"src/lib.rs","content":"pub fn ok() {}","reason":"add module"}"#).unwrap();
         assert!(matches!(action, AgentAction::WriteFile { .. }));
+    }
+
+    #[test]
+    fn parses_fenced_json_action() {
+        let action = parse_action("\\`\\`\\`json\\n{\\\"action\\\":\\\"finish\\\",\\\"summary\\\":\\\"done\\\"}\\n\\`\\`\\`").unwrap();
+        assert!(matches!(action, AgentAction::Finish { .. }));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn rejects_symlink_escape() {
+        use std::os::unix::fs::symlink;
+        let workspace = tempfile::tempdir().unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        symlink(outside.path(), workspace.path().join("outside-link")).unwrap();
+        assert!(safe_workspace_path(workspace.path(), "outside-link/owned.txt").is_err());
     }
 }
