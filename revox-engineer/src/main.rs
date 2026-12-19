@@ -208,10 +208,13 @@ async fn run_check(root: &Path, kind: CheckKind) -> Result<String> {
 }
 
 fn parse_action(raw: &str) -> Result<AgentAction> {
-    let cleaned = raw.trim()
-        .strip_prefix("```json").unwrap_or(raw.trim())
-        .strip_prefix("```").unwrap_or(raw.trim())
-        .trim_end_matches("```").trim();
+    let mut cleaned = raw.trim();
+    if let Some(rest) = cleaned.strip_prefix("```json") {
+        cleaned = rest;
+    } else if let Some(rest) = cleaned.strip_prefix("```") {
+        cleaned = rest;
+    }
+    cleaned = cleaned.strip_suffix("```").unwrap_or(cleaned).trim();
     serde_json::from_str(cleaned).context("coder must return one JSON action")
 }
 
