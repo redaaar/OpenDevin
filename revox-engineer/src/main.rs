@@ -346,7 +346,9 @@ mod tests {
 
     #[test]
     fn parses_fenced_json_action() {
-        let action = parse_action("\\`\\`\\`json\\n{\\\"action\\\":\\\"finish\\\",\\\"summary\\\":\\\"done\\\"}\\n\\`\\`\\`").unwrap();
+        let action = parse_action(r#"```json
+{"action":"finish","summary":"done"}
+```"#).unwrap();
         assert!(matches!(action, AgentAction::Finish { .. }));
     }
 
