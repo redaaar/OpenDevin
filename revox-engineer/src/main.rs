@@ -209,6 +209,10 @@ async fn run_check(root: &Path, kind: CheckKind) -> Result<String> {
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .kill_on_drop(true)
+        // Build scripts run during Cargo checks must not inherit model credentials.
+        .env_remove("REVOX_API_KEY")
+        .env_remove("REVOX_CODER_API_KEY")
+        .env_remove("REVOX_PLANNER_API_KEY")
         .output();
     let output = timeout(Duration::from_secs(900), child).await
         .map_err(|_| anyhow!("check timed out after 15 minutes"))??;
